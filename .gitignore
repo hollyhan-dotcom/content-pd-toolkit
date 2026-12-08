@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+out/
+demo/
+.DS_Store
+# never commit media or catalogues built from a private library
+*.wav
+*.mp3
+*.mp4
+*.mov
+*.psd
+sfx_catalog.csv
+sfx_pool.json
+sfx_pool_emb.npy

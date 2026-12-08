@@ -1,0 +1,5 @@
+[
+  ["fuck|shit", "profanity"],
+  ["^\\d{5,}__", "Freesound: check licence"],
+  ["^Unknown|^Recording", "unknown origin"]
+]

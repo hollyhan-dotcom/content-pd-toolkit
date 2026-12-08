@@ -1,0 +1,9 @@
+# premiere_sfx
+numpy
+soundfile
+lxml
+# premiere_sfx: catalogue + search (Python 3.10+). PyPI "earshot" is a different project.
+# earshot[listen] @ git+https://github.com/Leonxlnx/earshot
+# cardnews_psd
+playwright
+pillow
