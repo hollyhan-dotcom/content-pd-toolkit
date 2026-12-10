@@ -71,7 +71,7 @@ python3 pick_sfx.py ./sfx_index "a soft cloth landing on a table" "a bright magi
 profanity); `--safe` skips them. **You are responsible for the licences of your own sound library.**
 
 ### Tested
-`premiere_sfx_xml.py` runs end-to-end on the synthetic demo (all `pathurl`s resolve, XML is well formed).
+`pytest tests` runs `premiere_sfx_xml.py` end-to-end on the synthetic demo (WAV format, onset within 10 ms, every `pathurl` resolves, no Gain filter, overlapping cues get a new track pair) and unit-tests the Photoshop text-run builder.
 The same XML structure was imported into Premiere Pro on macOS in real projects. The catalogue/search
 scripts depend on earshot models and were run on a private library, not in CI.
 
