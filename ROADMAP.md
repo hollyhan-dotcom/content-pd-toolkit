@@ -5,7 +5,7 @@ Planned improvements, roughly in order. Suggestions welcome in Issues.
 ## premiere_sfx
 - [x] Tests on the synthetic demo
 - [ ] Run the tests in GitHub Actions
-- [ ] `--dry-run`: print the cue table (time, file, gain, lane) without writing files
+- [x] `--dry-run`: print the cue table (time, file, gain, lane) without writing files
 - [ ] Validate `plan.json` with clear errors (missing keys, unknown anchor, cue past the end of the sequence)
 - [ ] Accept a CSV cue sheet as well as JSON
 - [ ] Windows: build `pathurl` for drive-letter paths (`file://localhost/C:/...`)

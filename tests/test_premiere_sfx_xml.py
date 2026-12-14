@@ -73,3 +73,43 @@ def test_path_url_nfd():
     assert url.startswith('file://localhost/Users/me/')
     assert unquote(url).endswith(unicodedata.normalize('NFD', '효과음') + '/a b.wav')
     assert '%20' in url
+
+
+def test_dry_run_prints_table_and_writes_nothing(demo, capsys):
+    """The table must match what a real run produces, without touching the disk."""
+    tmp_path, out = demo
+    before = sorted(str(p) for p in tmp_path.rglob('*'))
+    xml_before = (tmp_path / 'sequence.xml').read_bytes()
+    capsys.readouterr()
+    premiere_sfx_xml.main(['--xml', str(tmp_path / 'sequence.xml'), '--plan', str(tmp_path / 'plan.json'),
+                           '--ref-lufs', '-18', '--dry-run'])
+    text = capsys.readouterr().out
+    assert sorted(str(p) for p in tmp_path.rglob('*')) == before
+    assert (tmp_path / 'sequence.xml').read_bytes() == xml_before
+
+    rows = {line.split()[0]: line for line in text.splitlines() if line.startswith('E0')}
+    with open(out / 'plan_v1.json', encoding='utf-8') as fh:
+        real = json.load(fh)
+    assert len(rows) == len(real) == 3
+    for cue in real:
+        row = rows[cue['id']]
+        assert f"{cue['start']:.2f}s" in row
+        assert f"{cue['gain_baked']:+.1f}dB" in row
+        assert cue['file'] in row
+        assert ('A1/A2' if cue['lane'] == 0 else 'A3/A4 (new)') in row
+    assert 'A3/A4 (new)' in rows['E03']
+
+
+def test_real_run_still_needs_output_folders(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        premiere_sfx_xml.main(['--xml', 'x.xml', '--plan', 'p.json'])
+    err = capsys.readouterr().err
+    assert '--media-dir' in err and '--out' in err
+
+
+def test_assign_lanes_skips_used_tracks_and_reuses_free_ones():
+    used = '<track><clipitem/></track>'
+    tracks = ET.fromstring(f'<audio>{used}<track/><track/></audio>').findall('track')
+    cues = [dict(start=0.0, dur=1.0), dict(start=0.5, dur=1.0), dict(start=1.0, dur=1.0)]
+    assert premiere_sfx_xml.assign_lanes(cues, tracks, 30) == [(1, 2), (3, 4)]
+    assert [c['lane'] for c in cues] == [0, 1, 0]

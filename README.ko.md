@@ -30,6 +30,8 @@ python3 premiere_sfx_xml.py --xml demo/sequence.xml --plan demo/plan.json \
 
 실제 사용: 프리미어에서 *파일 › 내보내기 › Final Cut Pro XML*과 MP4를 내보내고, `plan.json`(큐 id·시각·소스·음량)을 쓴 뒤 `--video 편집본.mp4 --media-dir "<WAV가 놓일 맥 절대경로>"`로 실행합니다. 수정할 때마다 `--version v2`와 새 폴더를 씁니다. `rel`은 나레이션 대비 LU입니다(작은 소리 −15, 보통 −10, 강조 −5, 최대 −3).
 
+먼저 확인만 하려면 `--dry-run`을 붙입니다. 큐마다 시각·프레임·길이·게인·트랙 쌍·파일 이름을 표로 보여 주고 파일은 만들지 않습니다(`--media-dir`, `--out` 없이 실행 가능).
+
 효과음 목록·검색:
 ```bash
 python3 sfx_catalog.py ~/효과음 ./sfx_index --flag-rules examples/flag_rules.example.json

@@ -58,6 +58,9 @@ Output: `E01_hook_v1.wav …`, `sfx_v1.xml`, `sfx_stem_v1.wav`, `plan_v1.json`
    folder where the WAVs will sit on the editing machine. Copy the output folder there, then import the XML.
 4. Revisions: bump `--version v2` and use a new folder. Keep old versions.
 
+Add `--dry-run` to check the plan first: it prints each cue's time, frame, length, gain, track pair and
+file name, and writes nothing (`--media-dir` and `--out` are not needed).
+
 `--disable V3:426` turns off (does not delete) a video clip, e.g. a regular subtitle that collides with
 a big emphasis caption.
 
@@ -71,7 +74,7 @@ python3 pick_sfx.py ./sfx_index "a soft cloth landing on a table" "a bright magi
 profanity); `--safe` skips them. **You are responsible for the licences of your own sound library.**
 
 ### Tested
-`pytest tests` runs `premiere_sfx_xml.py` end-to-end on the synthetic demo (WAV format, onset within 10 ms, every `pathurl` resolves, no Gain filter, overlapping cues get a new track pair) and unit-tests the Photoshop text-run builder.
+`pytest tests` runs `premiere_sfx_xml.py` end-to-end on the synthetic demo (WAV format, onset within 10 ms, every `pathurl` resolves, no Gain filter, overlapping cues get a new track pair, `--dry-run` matches the real run and writes nothing) and unit-tests the Photoshop text-run builder.
 The same XML structure was imported into Premiere Pro on macOS in real projects. The catalogue/search
 scripts depend on earshot models and were run on a private library, not in CI.
 

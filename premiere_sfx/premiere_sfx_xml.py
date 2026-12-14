@@ -12,6 +12,9 @@ Usage:
       --media-dir "/Users/me/Projects/MySequence/sfx/v1" --out ./out/v1 --version v1 \
       [--video edit.mp4] [--ref-lufs -18] [--disable V3:426]
 
+  Add --dry-run to print the cue table (time, track, gain, file) without writing anything;
+  --media-dir and --out are not needed then.
+
 plan.json is a list of cues:
   {"id": "E01", "label": "hook", "src": "/path/to/sfx.wav",
    "t": 0.0,            # time (s) in the sequence to align to
@@ -78,6 +81,7 @@ def path_url(media_dir, name, nfd):
 
 
 def render_cues(plan, ref, seq_end, out_dir, version):
+    """Trim and level every cue. With out_dir=None nothing is written (dry run)."""
     total = int(math.ceil(seq_end * SR))
     stem = np.zeros((total, 2))
     out = []
@@ -118,36 +122,71 @@ def render_cues(plan, ref, seq_end, out_dir, version):
             g = min(tgt - i_val, -3 - tp)
         seg = np.clip(seg * 10 ** (g / 20), -1, 1)
         fn = f"{o['id']}_{safe(o.get('label', ''))}_{version}.wav"
+        out.append(dict(o, file=fn, start=st, dur=len(seg) / SR, gain_baked=round(g, 1), lead_ms=round(lead, 1)))
+        if out_dir is None:
+            continue
         sf.write(os.path.join(out_dir, fn), seg, SR, subtype='PCM_16')
         s = int(st * SR)
         stem[s:s + len(seg)] += seg[:total - s]
-        out.append(dict(o, file=fn, start=st, dur=len(seg) / SR, gain_baked=round(g, 1), lead_ms=round(lead, 1)))
         warn = '  <- leading silence > 10 ms, re-trim the source' if o.get('anchor', 'onset') == 'onset' and lead > 10 else ''
         print(f"{o['id']} {st:6.2f}s {len(seg)/SR:4.2f}s gain {g:+.1f}dB lead {lead:.0f}ms "
               f"{os.path.basename(o['src'])}{warn}")
-    sf.write(os.path.join(out_dir, f'sfx_stem_{version}.wav'), np.clip(stem, -1, 1), SR, subtype='PCM_16')
+    if out_dir is not None:
+        sf.write(os.path.join(out_dir, f'sfx_stem_{version}.wav'), np.clip(stem, -1, 1), SR, subtype='PCM_16')
     return out
+
+
+def frame_span(cue, fps):
+    """Start and end frame of a rendered cue on the timeline."""
+    st = int(round(cue['start'] * fps))
+    return st, st + max(1, int(math.floor(cue['dur'] * fps)))
+
+
+def assign_lanes(cues, audio_tracks, fps):
+    """Set cue['lane'] and return the (L, R) track indexes of every lane.
+
+    Lanes are the empty track pairs of the sequence. Cues that overlap on all of them get a new
+    pair, whose indexes point past the existing tracks.
+    """
+    empty = [i for i, t in enumerate(audio_tracks) if not t.findall('clipitem')]
+    lanes = [(empty[i], empty[i + 1]) for i in range(0, len(empty) - 1, 2)]
+    lane_end = [-1] * len(lanes)
+    total = len(audio_tracks)
+    for o in cues:
+        st, en = frame_span(o, fps)
+        li = next((i for i, e in enumerate(lane_end) if e <= st), None)
+        if li is None:
+            li = len(lanes)
+            lanes.append((total, total + 1))
+            lane_end.append(-1)
+            total += 2
+        lane_end[li] = en
+        o['lane'] = li
+    return lanes
+
+
+def print_cue_table(cues, audio_tracks, fps):
+    """Dry-run report: what would land where, and how loud."""
+    lanes = assign_lanes(cues, audio_tracks, fps)
+    print(f"{'id':<6}{'time':>8}{'frame':>7}{'length':>8}{'gain':>9}  {'tracks':<14}file <- source")
+    for o in cues:
+        left, right = lanes[o['lane']]
+        tracks = f'A{left + 1}/A{right + 1}' + (' (new)' if left >= len(audio_tracks) else '')
+        late = o.get('anchor', 'onset') == 'onset' and o['lead_ms'] > 10
+        print(f"{o['id']:<6}{o['start']:>7.2f}s{frame_span(o, fps)[0]:>7}{o['dur']:>7.2f}s{o['gain_baked']:>+7.1f}dB"
+              f"  {tracks:<14}{o['file']} <- {os.path.basename(o['src'])}"
+              + ('  <- leading silence > 10 ms, re-trim the source' if late else ''))
+    print(f'dry run: {len(cues)} cues, nothing written')
 
 
 def write_xml(tree, seq, cues, tb, ntsc, fps, media_dir, nfd, disable, version, xml_out):
     audio = seq.find('media/audio')
+    lanes = assign_lanes(cues, audio.findall('track'), fps)
+    while len(audio.findall('track')) <= max((r for _, r in lanes), default=-1):
+        t = ET.SubElement(audio, 'track')  # overlapping cues: extra empty tracks after the existing ones
+        ET.SubElement(t, 'enabled').text = 'TRUE'
+        ET.SubElement(t, 'locked').text = 'FALSE'
     atr = audio.findall('track')
-    empty = [i for i, t in enumerate(atr) if not t.findall('clipitem')]
-    lanes = [(empty[i], empty[i + 1]) for i in range(0, len(empty) - 1, 2)]
-    lane_end = []
-
-    def add_lane():
-        """Append a new empty stereo track pair (L, R) at the end of the audio tracks."""
-        for _ in range(2):
-            t = ET.SubElement(audio, 'track')
-            ET.SubElement(t, 'enabled').text = 'TRUE'
-            ET.SubElement(t, 'locked').text = 'FALSE'
-        atr[:] = audio.findall('track')
-        lanes.append((len(atr) - 2, len(atr) - 1))
-        lane_end.append(-1)
-        return len(lanes) - 1
-
-    lane_end.extend([-1] * len(lanes))
 
     def sub(p, tag, text=None, **kw):
         e = ET.SubElement(p, tag, **kw)
@@ -161,16 +200,10 @@ def write_xml(tree, seq, cues, tb, ntsc, fps, media_dir, nfd, disable, version, 
         sub(r, 'ntsc', 'TRUE' if ntsc else 'FALSE')
 
     for k, o in enumerate(cues, 1):
-        st = int(round(o['start'] * fps))
-        n = max(1, int(math.floor(o['dur'] * fps)))
-        en = st + n
-        li = next((i for i, e in enumerate(lane_end) if e <= st), None)
-        if li is None:  # every lane is busy here: overlapping cues get a new track pair
-            li = add_lane()
-        lane_end[li] = en
-        o['lane'] = li
+        st, en = frame_span(o, fps)
+        n = en - st
         ids = [f'clipitem-sfx-{k}-L', f'clipitem-sfx-{k}-R']
-        tracks = lanes[li]
+        tracks = lanes[o['lane']]
         url = path_url(media_dir, o['file'], nfd)
         for ch, (ti, cid) in enumerate(zip(tracks, ids), 1):
             trk = atr[ti]
@@ -222,17 +255,23 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--xml', required=True, help='sequence exported via File > Export > Final Cut Pro XML')
     ap.add_argument('--plan', required=True, help='cue plan JSON')
-    ap.add_argument('--media-dir', required=True,
+    ap.add_argument('--media-dir',
                     help='absolute folder where the WAVs will live on the editing machine (written into pathurl)')
-    ap.add_argument('--out', required=True, help='local output folder')
+    ap.add_argument('--out', help='local output folder')
     ap.add_argument('--version', default='v1')
     ap.add_argument('--video', help='rendered edit; used for the reference loudness and the preview MP4')
     ap.add_argument('--ref-lufs', type=float, help='reference loudness (narration). Defaults to the whole --video')
     ap.add_argument('--no-nfd', action='store_true', help='do not NFD-normalise pathurl (non-macOS media paths)')
     ap.add_argument('--disable', action='append', default=[], help='video clip to disable, TRACK:START_FRAME (e.g. V3:426)')
+    ap.add_argument('--dry-run', action='store_true',
+                    help='print the cue table (time, tracks, gain, file) and write nothing')
     a = ap.parse_args(argv)
+    if not a.dry_run:
+        missing = [n for n, v in (('--media-dir', a.media_dir), ('--out', a.out)) if not v]
+        if missing:
+            ap.error('the following arguments are required: ' + ', '.join(missing))
+        os.makedirs(a.out, exist_ok=True)
 
-    os.makedirs(a.out, exist_ok=True)
     tree = ET.parse(a.xml)
     seq = tree.getroot().find('sequence')
     if seq is None:
@@ -252,6 +291,9 @@ def main(argv=None):
     if ref is not None:
         print(f'reference loudness {ref:.1f} LUFS')
 
+    if a.dry_run:
+        print_cue_table(render_cues(plan, ref, seq_end, None, a.version), seq.findall('media/audio/track'), fps)
+        return
     cues = render_cues(plan, ref, seq_end, a.out, a.version)
     xml_out = os.path.join(a.out, f'sfx_{a.version}.xml')
     write_xml(tree, seq, cues, tb, ntsc, fps, a.media_dir, not a.no_nfd, a.disable, a.version, xml_out)

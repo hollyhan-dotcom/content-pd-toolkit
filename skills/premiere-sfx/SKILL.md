@@ -21,6 +21,7 @@ Scripts live in `premiere_sfx/` of this repository. Ask before installing anythi
    Rephrase the description when results miss.
 4. Write `plan.json` (format in `premiere_sfx_xml.py` docstring) and run
    `premiere_sfx_xml.py --xml … --plan … --video edit.mp4 --media-dir "<abs folder on the editing machine>/v1" --out ./out/v1 --version v1`.
+   Run it with `--dry-run` first to check times, gains and tracks without writing files.
 5. Report a **time | scene | sound | intent** table and the preview first. Take changes by cue id.
 6. Each revision: new `--version` and a new folder. Never overwrite or delete earlier versions.
 
